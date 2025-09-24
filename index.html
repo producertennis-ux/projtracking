@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Asana Project JSON View</title>
+    <style>
+        /* Basic styling to make the page look like a plain text/JSON file view */
+        body { 
+            font-family: monospace; 
+            white-space: pre; 
+            word-wrap: break-word;
+            margin: 1em; /* Add a little space around the content */
+        }
+    </style>
+</head>
+<body>
+    <!-- This is the only visible element. It will be replaced by the JSON data or an error message. -->
+    <div id="output-container">Loading data...</div>
+
+    <script>
+        const outputContainer = document.getElementById('output-container');
+        
+        // The Asana URL is now hardcoded here.
+        const HARDCODED_ASANA_URL = "https://app.asana.com/-/googleSheetsProjectCsv?domain=319271502393035&key=c342a11eb9a76332e0fb53fb124396f9";
+
+        // The proxy URL remains the same.
+        const PROXY_URL_PREFIX = "https://api.allorigins.win/raw?url=";
+
+        /**
+         * A robust CSV to JSON converter.
+         * Handles quoted fields containing commas.
+         * @param {string} csvText The raw CSV data as a string.
+         * @returns {Array<Object>} An array of objects representing the data.
+         */
+        function csvToJson(csvText) {
+            const lines = csvText.trim().split('\n');
+            if (lines.length < 2) return [];
+
+            const headers = lines[0].split(',').map(h => h.trim());
+            const jsonResult = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                // A more robust way to handle values that might contain commas
+                const values = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                if (values.length !== headers.length) {
+                    console.warn(`Skipping malformed row ${i+1}:`, lines[i]);
+                    continue;
+                }
+                const obj = {};
+                for (let j = 0; j < headers.length; j++) {
+                    let value = values[j].trim();
+                    // Clean up potential quotes from CSV format
+                    if (value.startsWith('"') && value.endsWith('"')) {
+                        value = value.slice(1, -1).replace(/""/g, '"'); // Handle escaped quotes
+                    }
+                    obj[headers[j]] = value;
+                }
+                jsonResult.push(obj);
+            }
+            return jsonResult;
+        }
+
+        /**
+         * Fetches the data from the hardcoded Asana URL and displays it.
+         */
+        async function fetchAndDisplay() {
+            try {
+                const fetchUrl = PROXY_URL_PREFIX + encodeURIComponent(HARDCODED_ASANA_URL);
+                const response = await fetch(fetchUrl);
+                
+                if (!response.ok) {
+                    throw new Error(`Network Error: Status ${response.status} - ${response.statusText}. The URL might be invalid, the proxy server might be down, or the Asana link has expired.`);
+                }
+                
+                const csvData = await response.text();
+                
+                if(!csvData) {
+                    throw new Error("Received empty data from the URL. Please check the Asana link.");
+                }
+
+                const jsonData = csvToJson(csvData);
+
+                // Replace the content of the output container with the pretty-printed JSON
+                outputContainer.textContent = JSON.stringify(jsonData, null, 2);
+
+            } catch (error) {
+                console.error("Data fetch failed:", error);
+                // Display the error message directly on the page
+                outputContainer.textContent = `Error fetching data:\n\n${error.message}`;
+            }
+        }
+
+        // Call the function automatically when the page content has loaded.
+        document.addEventListener('DOMContentLoaded', fetchAndDisplay);
+    </script>
+
+</body>
+</html>
+
